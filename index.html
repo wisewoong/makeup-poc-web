@@ -83,7 +83,7 @@ body:not(.dev) .dev{display:none!important}
   <div class="row"><button id="btnPC">퍼스널컬러 측정 (흰 종이 준비)</button></div>
   <div class="row"><button id="btnVideo">영상 파일로 테스트</button><input type="file" id="vidFile" accept="video/*" hidden></div>
   <p class="small">영상 파일: 미리 찍어 둔 '맨얼굴 → 바르기' 셀카 영상을 카메라 대신 사용해요. 휴대폰 안에서만 재생돼요.</p>
-  <p class="small" id="loadMsg">v37 · 11-29</p>
+  <p class="small" id="loadMsg">v38 · 11-29</p>
 </div>
 
 <div id="panel" hidden>
@@ -134,7 +134,7 @@ let pvAlpha=.28, pvOrig=false, pvStart=0;
 // 볼 중심 c·볼 크기 meanR 기준 타원. ox:+귀 쪽, oy:+아래(반경 배수), a·b 반축(반경 배수), rot: 귀 쪽 기준 회전(°, -는 위로)
 const ZONE_STYLES={
   apple:{name:'사과존',desc:'웃을 때 올라오는 볼 가운데를 둥글게',how:'볼 가운데에 원을 그리듯 톡톡 두드려 펴 주세요',ox:-.45,oy:-.65,a:.62,b:.56,rot:0},
-  under:{name:'눈 밑',desc:'눈 바로 아래 가로로 — 맑고 청순한 느낌',how:'눈 밑 점선을 따라 가로로 얇게 펴 주세요',ox:-.1,oy:-1.18,a:1.0,b:.32,rot:-6},
+  under:{name:'눈 밑',desc:'눈동자 아래에서 눈꼬리 쪽으로 — 맑고 청순한 느낌',how:'눈동자 아래에서 눈꼬리 쪽으로, 점선을 따라 가로로 얇게 펴 주세요',ox:.12,oy:-1.15,a:.9,b:.32,rot:-8},
   diag:{name:'사선',desc:'광대에서 관자놀이 쪽으로 — 갸름해 보이는 느낌',how:'광대에서 관자놀이 쪽(화살표)으로 비스듬히 펴 주세요',ox:.35,oy:-.95,a:1.1,b:.4,rot:-30},
   horiz:{name:'가로',desc:'볼 가운데를 가로로 넓게 — 얼굴 길이를 짧아 보이게',how:'볼 가운데에서 귀 쪽으로 가로로 넓게 펴 주세요',ox:.05,oy:-.55,a:1.2,b:.48,rot:0},
 };
@@ -876,7 +876,7 @@ function checkPose(){
 // ---------- 시작 ----------
 // 단계마다 시간 제한: 멈추면 어느 단계에서 멈췄는지 화면에 표시
 const withTimeout=(p,ms,stage)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(`${stage} 단계가 ${ms/1000}초 안에 끝나지 않았어요`)),ms))]);
-const VER='v37 · 11-29';
+const VER='v38 · 11-29';
 // 영상 크기가 잡힐 때까지 100ms마다 확인 (iOS는 이벤트가 안 오는 경우가 있어 폴링)
 const waitVideo=ms=>new Promise(res=>{const t0=performance.now();const tick=()=>{if(video.videoWidth>0) return res(true); if(performance.now()-t0>ms) return res(false); setTimeout(tick,100)};tick();});
 let ticker=0; const progress=(n,text)=>{const msg=$('loadMsg'),t0=performance.now();clearInterval(ticker);const f=()=>msg.textContent=`[${n}/3] ${text} · ${Math.round((performance.now()-t0)/1000)}초 (${VER})`;f();ticker=setInterval(f,1000);};
