@@ -83,7 +83,7 @@ body:not(.dev) .dev{display:none!important}
   <div class="row"><button id="btnPC">퍼스널컬러 측정 (흰 종이 준비)</button></div>
   <div class="row"><button id="btnVideo">영상 파일로 테스트</button><input type="file" id="vidFile" accept="video/*" hidden></div>
   <p class="small">영상 파일: 미리 찍어 둔 '맨얼굴 → 바르기' 셀카 영상을 카메라 대신 사용해요. 휴대폰 안에서만 재생돼요.</p>
-  <p class="small" id="loadMsg">v38 · 11-29</p>
+  <p class="small" id="loadMsg">v39 · 11-29</p>
 </div>
 
 <div id="panel" hidden>
@@ -368,7 +368,7 @@ function evaluate(cur){
 }
 
 // ---------- 얼굴형 (참고용): 세로/가로 비율 → 블러셔 위치 추천 (기능명세 F2: 둥근형 사선, 긴형 가로) ----------
-const FACE_TH={long:1.24, round:1.07}; // 길이(10→152)/폭(234→454). MediaPipe 표준 얼굴 모델 = 1.15 기준 ±7%, 실측으로 조정 필요
+const FACE_TH={long:1.40, round:1.20}; // 길이(10→152)/폭(234→454). v39: 실측 계란형 셀카 1.30 기준 ±8% (표준 모델은 1.15지만 셀카는 원근·옆선 때문에 더 길게 잡힘). 사람이 늘면 재조정
 function faceShapeOf(){
   const d=(a,b)=>Math.hypot(P(a).x-P(b).x,P(a).y-P(b).y), ratio=d(10,152)/d(234,454);
   const shape=ratio>=FACE_TH.long?'long':ratio<=FACE_TH.round?'round':'oval';
@@ -876,7 +876,7 @@ function checkPose(){
 // ---------- 시작 ----------
 // 단계마다 시간 제한: 멈추면 어느 단계에서 멈췄는지 화면에 표시
 const withTimeout=(p,ms,stage)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(`${stage} 단계가 ${ms/1000}초 안에 끝나지 않았어요`)),ms))]);
-const VER='v38 · 11-29';
+const VER='v39 · 11-29';
 // 영상 크기가 잡힐 때까지 100ms마다 확인 (iOS는 이벤트가 안 오는 경우가 있어 폴링)
 const waitVideo=ms=>new Promise(res=>{const t0=performance.now();const tick=()=>{if(video.videoWidth>0) return res(true); if(performance.now()-t0>ms) return res(false); setTimeout(tick,100)};tick();});
 let ticker=0; const progress=(n,text)=>{const msg=$('loadMsg'),t0=performance.now();clearInterval(ticker);const f=()=>msg.textContent=`[${n}/3] ${text} · ${Math.round((performance.now()-t0)/1000)}초 (${VER})`;f();ticker=setInterval(f,1000);};
