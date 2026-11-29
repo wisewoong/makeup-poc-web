@@ -83,7 +83,7 @@ body:not(.dev) .dev{display:none!important}
   <div class="row"><button id="btnPC">퍼스널컬러 측정 (흰 종이 준비)</button></div>
   <div class="row"><button id="btnVideo">영상 파일로 테스트</button><input type="file" id="vidFile" accept="video/*" hidden></div>
   <p class="small">영상 파일: 미리 찍어 둔 '맨얼굴 → 바르기' 셀카 영상을 카메라 대신 사용해요. 휴대폰 안에서만 재생돼요.</p>
-  <p class="small" id="loadMsg">v34 · 11-29</p>
+  <p class="small" id="loadMsg">v35 · 11-29</p>
 </div>
 
 <div id="panel" hidden>
@@ -194,6 +194,7 @@ function hull(pts){ // 볼록 껍질 (monotone chain)
 }
 // 영역 다듬기: 0°=귀 쪽, 90°=아래쪽. 이 방향 둘레를 최대 amt만큼 줄임 (실기기: 광대 위쪽에 바르면 아래·바깥 끝이 안 닿음)
 const ZONE_TRIM={dir:80, amt:.45}; // v34: 60°/.35 → 80°/.45 (아래쪽 더 축소)
+const SIDE_L_MIN=2; // 볼 바깥 테두리 밝기 변화가 이 이상이면 그 볼에서 빼 줌 (19·20회차: 오른쪽 볼만 -5 그늘)
 const ZONE_LIFT=.15; // v34: 영역 전체를 위(눈 쪽)로 반경의 15% 이동 — 실측 3건 모두 입꼬리 높이(영역 아래쪽)에는 바르지 않음
 const trimAt=th=>1-ZONE_TRIM.amt*Math.max(0,Math.cos(th-ZONE_TRIM.dir*Math.PI/180));
 const LIGHT_HOLD={L:12, ab:6}; // 이마 밝기·색이 기준 저장 때보다 이만큼 바뀌면 판정 보류 (가림·조명 변화)
@@ -298,10 +299,14 @@ function evaluate(cur){
     const skin=[0,1,2].map(k=>bi.reduce((t,q)=>t+q[k],0)/bi.length);
     const e3=mixDir3(skin,look.hex,8); // 덮임 판정용 방향 (보통 정도 발랐을 때, 밝기 포함)
     const da=ci.map((q,i)=>(q[1]-bi[i][1])-light), db=ci.map((q,i)=>(q[2]-bi[i][2])-lightB);
-    const dl=ci.map((q,i)=>(q[0]-bi[i][0])-lightL); // 지점별 밝기 변화 (조명 보정)
+    const dl0=ci.map((q,i)=>(q[0]-bi[i][0])-lightL); // 지점별 밝기 변화 (얼굴 전체 조명 보정)
+    // 볼별 그늘 보정 (v35): 볼 바깥 테두리(블러셔가 거의 안 닿는 곳)의 밝기 변화 중앙값 = 이쪽 볼만의 그늘·측면 조명 변화
+    const odl=cur[s].outer.map((q,i)=>(q[0]-baseline[s].outer[i][0])-lightL), sideL=[...odl].sort((a,b)=>a-b)[odl.length>>1];
+    const sideCorr=Math.abs(sideL)>=SIDE_L_MIN?sideL:0;
+    const dl=dl0.map(v=>v-sideCorr);
     // d = 룩 색 쪽으로 바뀐 양 (밝기·붉은 기·노란 기 3차원 투영)
     const d=da.map((v,i)=>proj3(dl[i],v,db[i],e3));
-    const od=cur[s].outer.map((q,i)=>{const o=baseline[s].outer[i];return proj3((q[0]-o[0])-lightL,(q[1]-o[1])-light,(q[2]-o[2])-lightB,e3)});
+    const od=cur[s].outer.map((q,i)=>{const o=baseline[s].outer[i];return proj3((q[0]-o[0])-lightL-sideCorr,(q[1]-o[1])-light,(q[2]-o[2])-lightB,e3)});
     // 발림: 룩 색 쪽 변화가 기준 이상이거나, 조금 바뀌면서 밝기가 확실히 떨어짐 (밝은 조명에서 색이 바래 보일 때)
     const covered=d.map((v,i)=>v>=th.cov||(v>=th.cov*.4&&dl[i]<=-th.lDrop));
     const cov=covered.filter(Boolean).length/d.length;
@@ -317,9 +322,9 @@ function evaluate(cur){
     // 어느 정도 발린 뒤에만 색 판단
     // 룩 색과 피부 색조가 비슷하면(기대 변화의 색조 비중 < .45) 색으로 구분할 근거가 없어 색 판정 생략
     if(cov>=th.covMin*.7&&mag>=th.cov&&e3[3]>=AB_MIN){ const [xa,xb]=mixDir(skin,look.hex,mag); let x=Math.atan2(sb,sa)-Math.atan2(xb,xa); x=Math.atan2(Math.sin(x),Math.cos(x)); colDiff=x*180/Math.PI; }
-    const sdl=[...dl].sort((a,b)=>a-b), medDl=sdl[sdl.length>>1];
+    const sdl=[...dl0].sort((a,b)=>a-b), medDl=sdl[sdl.length>>1]; // 빛 반사 판정은 그늘 보정 전 값으로
     const amt=inten>0?amountOf(skin,look.hex,inten):0;
-    return {cov,inten,amt,out,covered,avgD,dL,d,od,dl,colDiff,medDl,abShare:e3[3],shift:n?[sa/n,sb/n]:[0,0]};
+    return {sideL:sideCorr,cov,inten,amt,out,covered,avgD,dL,d,od,dl,colDiff,medDl,abShare:e3[3],shift:n?[sa/n,sb/n]:[0,0]};
   };
   const L=side('left'), R=side('right');
   const symCov=Math.abs(L.cov-R.cov), symInt=Math.min(L.inten,R.inten)/Math.max(L.inten,R.inten,1e-6);
@@ -736,7 +741,7 @@ function captureBaseline(){
 }
 const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
 // 로그용 상세값: 판정 지점별 붉은 기 증가량(d), 밝기 변화(dL), 얼굴 방향(yaw)
-const sideLog=x=>({amt:r2(x.amt),abShare:r2(x.abShare),medDl:Math.round(x.medDl),colDiff:x.colDiff==null?null:Math.round(x.colDiff),shift:x.shift.map(r1),cov:r2(x.cov),int:r1(x.inten),out:r2(x.out),avgD:r1(x.avgD),dL:r1(x.dL),d:x.d.map(v=>Math.round(v)).join(","),od:x.od.map(v=>Math.round(v)).join(","),dl:x.dl.map(v=>Math.round(v)).join(",")});
+const sideLog=x=>({sideL:r1(x.sideL||0),amt:r2(x.amt),abShare:r2(x.abShare),medDl:Math.round(x.medDl),colDiff:x.colDiff==null?null:Math.round(x.colDiff),shift:x.shift.map(r1),cov:r2(x.cov),int:r1(x.inten),out:r2(x.out),avgD:r1(x.avgD),dL:r1(x.dL),d:x.d.map(v=>Math.round(v)).join(","),od:x.od.map(v=>Math.round(v)).join(","),dl:x.dl.map(v=>Math.round(v)).join(",")});
 function judge(){
   const list=[]; let n=0;
   const take=()=>{const m=measure(true); if(m) list.push(m); if(++n<JUDGE_N) setTimeout(take,70); else {
@@ -768,7 +773,7 @@ function judge(){
 }
 function finishPrompt(){ render(); }
 function finish(result){
-  if(result==='SKIPPED'){ const m=measure(); if(m){ const e=evaluate(m); log.final={L:sideLog(e.L),R:sideLog(e.R),yaw:r2(m.yaw),issues:e.issues.map(i=>i.k+':'+i.side)}; } } // 넘어가기 직전 상태
+  if(result==='SKIPPED'){ const m=measure(true); if(m){ const e=evaluate(m); log.final={vt:isFile()?+video.currentTime.toFixed(1):undefined,L:sideLog(e.L),R:sideLog(e.R),yaw:r2(m.yaw),issues:e.issues.map(i=>i.k+':'+i.side)}; } } // 넘어가기 직전 상태
   log.result=result; log.durationSec=Math.round((performance.now()-stepStart)/1000); step=2; render(); }
 
 // ---------- 루프 ----------
@@ -835,7 +840,7 @@ function checkPose(){
 // ---------- 시작 ----------
 // 단계마다 시간 제한: 멈추면 어느 단계에서 멈췄는지 화면에 표시
 const withTimeout=(p,ms,stage)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(`${stage} 단계가 ${ms/1000}초 안에 끝나지 않았어요`)),ms))]);
-const VER='v34 · 11-29';
+const VER='v35 · 11-29';
 // 영상 크기가 잡힐 때까지 100ms마다 확인 (iOS는 이벤트가 안 오는 경우가 있어 폴링)
 const waitVideo=ms=>new Promise(res=>{const t0=performance.now();const tick=()=>{if(video.videoWidth>0) return res(true); if(performance.now()-t0>ms) return res(false); setTimeout(tick,100)};tick();});
 let ticker=0; const progress=(n,text)=>{const msg=$('loadMsg'),t0=performance.now();clearInterval(ticker);const f=()=>msg.textContent=`[${n}/3] ${text} · ${Math.round((performance.now()-t0)/1000)}초 (${VER})`;f();ticker=setInterval(f,1000);};
