@@ -83,7 +83,7 @@ body:not(.dev) .dev{display:none!important}
   <div class="row"><button id="btnPC">퍼스널컬러 측정 (흰 종이 준비)</button></div>
   <div class="row"><button id="btnVideo">영상 파일로 테스트</button><input type="file" id="vidFile" accept="video/*" hidden></div>
   <p class="small">영상 파일: 미리 찍어 둔 '맨얼굴 → 바르기' 셀카 영상을 카메라 대신 사용해요. 휴대폰 안에서만 재생돼요.</p>
-  <p class="small" id="loadMsg">v33 · 11-25</p>
+  <p class="small" id="loadMsg">v34 · 11-29</p>
 </div>
 
 <div id="panel" hidden>
@@ -193,7 +193,8 @@ function hull(pts){ // 볼록 껍질 (monotone chain)
   return lo.slice(0,-1).concat(up.slice(0,-1));
 }
 // 영역 다듬기: 0°=귀 쪽, 90°=아래쪽. 이 방향 둘레를 최대 amt만큼 줄임 (실기기: 광대 위쪽에 바르면 아래·바깥 끝이 안 닿음)
-const ZONE_TRIM={dir:60, amt:.35};
+const ZONE_TRIM={dir:80, amt:.45}; // v34: 60°/.35 → 80°/.45 (아래쪽 더 축소)
+const ZONE_LIFT=.15; // v34: 영역 전체를 위(눈 쪽)로 반경의 15% 이동 — 실측 3건 모두 입꼬리 높이(영역 아래쪽)에는 바르지 않음
 const trimAt=th=>1-ZONE_TRIM.amt*Math.max(0,Math.cos(th-ZONE_TRIM.dir*Math.PI/180));
 const LIGHT_HOLD={L:12, ab:6}; // 이마 밝기·색이 기준 저장 때보다 이만큼 바뀌면 판정 보류 (가림·조명 변화)
 const GLOBAL_CORR=true; // 조명 보정: 이마만(false) / 얼굴 전체 중앙값(true, v25 — 이마 보정만으로는 조명 변화가 볼 전체 +2로 남아 오판)
@@ -235,7 +236,8 @@ function zone(idx,ux,uy,nose){
     for(const t of INNER_T) inner.push({x:c.x+d.x*r*t, y:c.y+d.y*r*t});
     outer.push({x:c.x+d.x*r0*OUTER_T, y:c.y+d.y*r0*OUTER_T}); // 이탈 판정은 원래 영역 기준 (다듬은 쪽 블렌딩 경계 허용 — v14 실측 이탈 오판정)
   }
-  return {h,c,inner,outer,edge,ux,uy,sign,meanR};
+  const lx=-uy.x*meanR*ZONE_LIFT, ly=-uy.y*meanR*ZONE_LIFT, mv=p=>({x:p.x+lx,y:p.y+ly});
+  return {h,c:mv(c),inner:inner.map(mv),outer:outer.map(mv),edge:edge.map(mv),ux,uy,sign,meanR};
 }
 function zones(){
   const fl=P(FACE_L), fr=P(FACE_R), len=Math.hypot(fr.x-fl.x,fr.y-fl.y)||1;
@@ -833,7 +835,7 @@ function checkPose(){
 // ---------- 시작 ----------
 // 단계마다 시간 제한: 멈추면 어느 단계에서 멈췄는지 화면에 표시
 const withTimeout=(p,ms,stage)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(`${stage} 단계가 ${ms/1000}초 안에 끝나지 않았어요`)),ms))]);
-const VER='v33 · 11-25';
+const VER='v34 · 11-29';
 // 영상 크기가 잡힐 때까지 100ms마다 확인 (iOS는 이벤트가 안 오는 경우가 있어 폴링)
 const waitVideo=ms=>new Promise(res=>{const t0=performance.now();const tick=()=>{if(video.videoWidth>0) return res(true); if(performance.now()-t0>ms) return res(false); setTimeout(tick,100)};tick();});
 let ticker=0; const progress=(n,text)=>{const msg=$('loadMsg'),t0=performance.now();clearInterval(ticker);const f=()=>msg.textContent=`[${n}/3] ${text} · ${Math.round((performance.now()-t0)/1000)}초 (${VER})`;f();ticker=setInterval(f,1000);};
