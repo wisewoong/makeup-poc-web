@@ -83,7 +83,7 @@ body:not(.dev) .dev{display:none!important}
   <div class="row"><button id="btnPC">퍼스널컬러 측정 (흰 종이 준비)</button></div>
   <div class="row"><button id="btnVideo">영상 파일로 테스트</button><input type="file" id="vidFile" accept="video/*" hidden></div>
   <p class="small">영상 파일: 미리 찍어 둔 '맨얼굴 → 바르기' 셀카 영상을 카메라 대신 사용해요. 휴대폰 안에서만 재생돼요.</p>
-  <p class="small" id="loadMsg">v39 · 11-29</p>
+  <p class="small" id="loadMsg">v40 · 11-29</p>
 </div>
 
 <div id="panel" hidden>
@@ -138,6 +138,7 @@ const ZONE_STYLES={
   diag:{name:'사선',desc:'광대에서 관자놀이 쪽으로 — 갸름해 보이는 느낌',how:'광대에서 관자놀이 쪽(화살표)으로 비스듬히 펴 주세요',ox:.35,oy:-.95,a:1.1,b:.4,rot:-30},
   horiz:{name:'가로',desc:'볼 가운데를 가로로 넓게 — 얼굴 길이를 짧아 보이게',how:'볼 가운데에서 귀 쪽으로 가로로 넓게 펴 주세요',ox:.05,oy:-.55,a:1.2,b:.48,rot:0},
 };
+const OUT_GAP=.5; // 영역 밖 측정 지점은 윤곽에서 최소 볼 반경의 50% 바깥 (v40: 얇은 눈 밑 띠는 1.6배여도 몇 mm 번짐이 이탈로 셈)
 const ZONE_ORDER=['apple','under','diag','horiz'];
 let zoneStyle='apple', zoneRec=null, faceShape=null;
 function lab2rgb(L,a,b){
@@ -257,7 +258,7 @@ function zone(idx,ux,uy,nose,style){
     const I=[C], O=[], E=[];
     for(let k=0;k<N_DIR;k++){ const th=k/N_DIR*Math.PI*2, d={x:Math.cos(th)*u.x+Math.sin(th)*v.x, y:Math.cos(th)*u.y+Math.sin(th)*v.y};
       const r=meanR/Math.sqrt((Math.cos(th-rr)/Z.a)**2+(Math.sin(th-rr)/Z.b)**2);
-      E.push({x:C.x+d.x*r,y:C.y+d.y*r}); for(const t of INNER_T) I.push({x:C.x+d.x*r*t,y:C.y+d.y*r*t}); O.push({x:C.x+d.x*r*OUTER_T,y:C.y+d.y*r*OUTER_T}); }
+      E.push({x:C.x+d.x*r,y:C.y+d.y*r}); for(const t of INNER_T) I.push({x:C.x+d.x*r*t,y:C.y+d.y*r*t}); const ro=r+Math.max(r*(OUTER_T-1),OUT_GAP*meanR); O.push({x:C.x+d.x*ro,y:C.y+d.y*ro}); }
     const md={x:Math.cos(rr)*u.x+Math.sin(rr)*v.x, y:Math.cos(rr)*u.y+Math.sin(rr)*v.y}; // 바르는 방향(장축, 귀 쪽)
     return {h,c:C,inner:I,outer:O,edge:E,ux,uy,sign,meanR,style,dirPt:{x:C.x+md.x*meanR*Z.a*2.2,y:C.y+md.y*meanR*Z.a*2.2}};
   }
@@ -347,24 +348,31 @@ function evaluate(cur){
     if(cov>=th.covMin*.7&&mag>=th.cov&&e3[3]>=AB_MIN){ const [xa,xb]=mixDir(skin,look.hex,mag); let x=Math.atan2(sb,sa)-Math.atan2(xb,xa); x=Math.atan2(Math.sin(x),Math.cos(x)); colDiff=x*180/Math.PI; }
     const sdl=[...dl0].sort((a,b)=>a-b), medDl=sdl[sdl.length>>1]; // 빛 반사 판정은 그늘 보정 전 값으로
     const amt=inten>0?amountOf(skin,look.hex,inten,wl):0;
-    return {wl,sideL:sideCorr,cov,inten,amt,out,covered,avgD,dL,d,od,dl,colDiff,medDl,abShare:e3[3],shift:n?[sa/n,sb/n]:[0,0]};
+    const colOk=cov>=th.covMin*.7&&mag>=th.cov&&e3[3]>=AB_MIN;
+    return {wl,sideL:sideCorr,cov,inten,amt,out,covered,avgD,dL,d,od,dl,colDiff,colOk,colSum:[sa,sb,n],skin,medDl,abShare:e3[3],shift:n?[sa/n,sb/n]:[0,0]};
   };
   const L=side('left'), R=side('right');
+  // 색 일치 (v40): 같은 제품을 양쪽에 바르므로 두 볼의 색 변화를 합쳐 한 번 판단 — 한쪽 조명 차이로 한쪽만 색이 틀어지는 오판 방지 (22·23회차 왼쪽만 -51°)
+  let colDiffAll=null, issues_col=null; { const ok=[L,R].filter(x=>x.colOk);
+    if(ok.length){ const SA=ok.reduce((t,x)=>t+x.colSum[0],0), SB=ok.reduce((t,x)=>t+x.colSum[1],0), N=ok.reduce((t,x)=>t+x.colSum[2],0);
+      const sk=[0,1,2].map(k=>ok.reduce((t,x)=>t+x.skin[k],0)/ok.length), mag=Math.hypot(SA/N,SB/N), [xa,xb]=mixDir(sk,look.hex,mag);
+      let x=Math.atan2(SB,SA)-Math.atan2(xb,xa); x=Math.atan2(Math.sin(x),Math.cos(x)); colDiffAll=x*180/Math.PI;
+      if(Math.abs(colDiffAll)>th.colTol*Math.max(1,COL_REF/Math.max(1e-6,mag))) issues_col={k:'col',side:'양쪽 볼',t:`블러셔 색이 ${look.name} 룩보다 ${colDiffAll>0?'주황빛(노란 기)':'핑크빛(푸른 기)'}이 강해요. ${look.name} 색에 가까운 제품으로 덧발라 주세요`}; } }
   const symCov=Math.abs(L.cov-R.cov), symInt=Math.min(L.inten,R.inten)/Math.max(L.inten,R.inten,1e-6);
-  const issues=[];
+  const issues=[]; if(issues_col) issues.push(issues_col);
   for(const [n,s] of [['왼쪽 볼',L],['오른쪽 볼',R]]){
     if(s.cov<th.covMin) issues.push({k:'cov',side:n,t:`${n}에 덜 발린 부분이 있어요 (${Math.round(s.cov*100)}%)`});
     if(s.out>th.outMax&&s.cov>=th.covMin*.5) issues.push({k:'out',side:n,t:`${n} 블러셔가 영역 밖으로 나갔어요. 경계를 블렌딩하세요`});
     const [lo,hi]=(AMT_RANGE[$('strength').value]||AMT_RANGE.normal).map(k=>k*(baseline.pvA??pvAlpha));
     if(s.amt>hi) issues.push({k:'int',side:n,t:`${n}이 미리보기보다 너무 진해요. 깨끗한 퍼프로 두드려 덜어내세요`});
     else if(s.cov>=th.covMin&&s.amt<lo) issues.push({k:'weak',side:n,t:`${n}이 미리보기보다 연해요. 조금 더 진하게 발라 주세요`});
-    if(s.colDiff!=null&&Math.abs(s.colDiff)>th.colTol*Math.max(1,COL_REF/Math.max(1e-6,Math.hypot(...s.shift)))) issues.push({k:'col',side:n,t:`${n} 색이 ${look.name} 룩보다 ${s.colDiff>0?'주황빛(노란 기)':'핑크빛(푸른 기)'}이 강해요. ${look.name} 색에 가까운 제품으로 덧발라 주세요`});
+
   }
   if(L.cov>=th.covMin*.8&&R.cov>=th.covMin*.8&&(symCov>th.symTol||symInt<.6)){
     const weak=(L.cov+L.inten/20)<(R.cov+R.inten/20)?'왼쪽 볼':'오른쪽 볼';
     issues.push({k:'sym',side:weak,t:`좌우가 달라요. ${weak}을 조금 더 발라주세요`});
   }
-  return {L,R,symCov,symInt,issues,pass:issues.length===0,light,lightL,lightB,glob,look:look.name,yawDiff:(cur.yaw||0)-(baseline.yaw||0)};
+  return {colDiffAll,L,R,symCov,symInt,issues,pass:issues.length===0,light,lightL,lightB,glob,look:look.name,yawDiff:(cur.yaw||0)-(baseline.yaw||0)};
 }
 
 // ---------- 얼굴형 (참고용): 세로/가로 비율 → 블러셔 위치 추천 (기능명세 F2: 둥근형 사선, 긴형 가로) ----------
@@ -801,7 +809,7 @@ function judge(){
     lastEval=e;
     log.attempts.push({vt:isFile()?+video.currentTime.toFixed(1):undefined, syn:synLog(), hot, base:baseNo, t:Math.round((performance.now()-stepStart)/1000), pass:e.pass,
       L:sideLog(e.L), R:sideLog(e.R), yaw:r2(avg.yaw), fw:r2(avg.fwRatio), fhL:Math.round(avg.fhL),
-      symCov:r2(e.symCov), light:r1(e.light), lightL:r1(e.lightL), lightB:r1(e.lightB||0), issues:e.issues.map(i=>i.k+':'+i.side)});
+      colAll:e.colDiffAll==null?null:Math.round(e.colDiffAll), symCov:r2(e.symCov), light:r1(e.light), lightL:r1(e.lightL), lightB:r1(e.lightB||0), issues:e.issues.map(i=>i.k+':'+i.side)});
     if(e.pass){ say('잘 발렸어요. 다음으로 넘어갈까요?'); finishPrompt(); }
     else { fails++; say(e.issues[0].t); render(); }
   }};
@@ -876,7 +884,7 @@ function checkPose(){
 // ---------- 시작 ----------
 // 단계마다 시간 제한: 멈추면 어느 단계에서 멈췄는지 화면에 표시
 const withTimeout=(p,ms,stage)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(`${stage} 단계가 ${ms/1000}초 안에 끝나지 않았어요`)),ms))]);
-const VER='v39 · 11-29';
+const VER='v40 · 11-29';
 // 영상 크기가 잡힐 때까지 100ms마다 확인 (iOS는 이벤트가 안 오는 경우가 있어 폴링)
 const waitVideo=ms=>new Promise(res=>{const t0=performance.now();const tick=()=>{if(video.videoWidth>0) return res(true); if(performance.now()-t0>ms) return res(false); setTimeout(tick,100)};tick();});
 let ticker=0; const progress=(n,text)=>{const msg=$('loadMsg'),t0=performance.now();clearInterval(ticker);const f=()=>msg.textContent=`[${n}/3] ${text} · ${Math.round((performance.now()-t0)/1000)}초 (${VER})`;f();ticker=setInterval(f,1000);};
